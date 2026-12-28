@@ -17,6 +17,7 @@ import {
 } from '../lib/api';
 import { useSearchParams } from 'react-router-dom';
 import AccountPicker, { type PickedAccount } from './AccountPicker';
+import DeliveryBadge from './DeliveryBadge';
 
 const EVENT_FILTERS = [
   { key: 'all', label: 'All events' },
@@ -421,7 +422,9 @@ function ViewModal({ form, onClose }: { form: KeyFormDoc; onClose: () => void })
 
         <div className="text-xs text-cw-muted">
           Access codes never appear on a Key Form.
-          {form.sent_to.length > 0 && <> · Sent to: {form.sent_to.join(', ')}</>}
+          {form.sent_to.length > 0
+            ? <> · Sent to: {form.sent_to.join(', ')} <DeliveryBadge status={form.delivery} /></>
+            : <> · <span className="font-medium text-[#C0272D]">Not sent</span></>}
           {form.signed_at && <> · Signed {fmt(form.signed_at)} by {form.signature_typed_name}</>}
         </div>
 
@@ -861,8 +864,16 @@ export default function KeyFormsTab({
                 <td className="px-3 py-3 text-center">{f.clients_covered}</td>
                 <td className="px-3 py-3 text-center font-bold">{f.total_keys}</td>
                 <td className="px-3 py-3 text-xs text-gray-600 whitespace-nowrap">{fmt(f.generated_at)}</td>
-                <td className="px-3 py-3 text-xs text-gray-600 max-w-[180px] truncate" title={f.sent_to.join(', ')}>
-                  {f.sent_to.length ? f.sent_to.join(', ') : '—'}
+                <td className="px-3 py-3 text-xs text-gray-600 max-w-[220px]" title={f.sent_to.join(', ')}>
+                  {f.sent_to.length ? (
+                    <span className="inline-flex items-center gap-1.5 max-w-full">
+                      <span className="truncate">{f.sent_to.join(', ')}</span>
+                      <DeliveryBadge status={f.delivery} />
+                    </span>
+                  ) : (
+                    // Never emailed — say so, rather than a dash that reads as "nothing to see".
+                    <span className="font-medium text-[#C0272D]">Not sent</span>
+                  )}
                 </td>
                 <td className="px-3 py-3 text-center"><StatusPill status={f.status} noEmail={f.no_email} form={f} /></td>
                 <td className="px-3 py-3 text-right whitespace-nowrap">
@@ -872,7 +883,8 @@ export default function KeyFormsTab({
                       onClick={() => setSending({ ids: [f.id], label: f.form_no })}
                       className="text-xs border border-[#1a1a1a] text-[#1a1a1a] rounded px-2 py-1 hover:border-[#C0272D] hover:text-[#C0272D] transition-colors"
                     >
-                      {f.send_count > 0 ? 'Resend' : 'Send'}
+                      {f.send_count > 0 ? 'Resend'
+                        : f.link_state && f.link_state !== 'signed' ? 'Send signing email' : 'Send'}
                     </button>
                     {/* A form states a position. When that position has moved
                         on, the fix is a NEW form that says so — never a quiet

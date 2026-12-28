@@ -9,6 +9,8 @@
 import crypto from 'crypto';
 import db from './db';
 import { KEY_TYPES, readKeyLines, type KeyLine } from './custody';
+import { latestForForm } from './emailTracking';
+import { findIcVendor } from './icVendor';
 import {
   SIGNATURE_TTL_MS, MAX_AUTO_RENEWALS, linkStateOf, linkStateWhere, linkStateParams, type LinkState,
 } from './signatureLink';
@@ -304,10 +306,7 @@ export function snapshotHolder(holderName: string, holderType?: string | null): 
   // the company name, and on the vendor number where the roster carries one,
   // because the name on a client row is free text and drifts.
   if (holderType === 'ic') {
-    const vendorRaw = db.prepare(
-      "SELECT bc_vendor_number FROM accounts WHERE (record_type='ic' OR record_type IS NULL) " +
-      'AND LOWER(TRIM(ic_company_name)) = LOWER(TRIM(?)) LIMIT 1'
-    ).get(name) as any;
+    const vendorRaw = findIcVendor(name, 'bc_vendor_number');
     const vendor = vendorRaw ? cleanText(Object.assign({}, vendorRaw).bc_vendor_number) : null;
     gridRoles.push({
       role: 'IC',
@@ -417,9 +416,9 @@ export function holderProfile(holderName: string, holderType?: string | null): {
   role: string; email: string | null; phone: string | null; id: number | null;
 } {
   if (holderType === 'ic') {
-    const raw = db.prepare(
-      "SELECT id, ic_primary_contact, ic_email FROM accounts WHERE (record_type='ic' OR record_type IS NULL) AND LOWER(TRIM(ic_company_name)) = LOWER(TRIM(?)) LIMIT 1"
-    ).get(holderName) as any;
+    // Matched ignoring case and stray / non-breaking spaces, so a name that
+    // only LOOKS the same still finds the vendor record — and its ic_email.
+    const raw = findIcVendor(holderName, 'id, ic_primary_contact, ic_email');
     const r = raw ? Object.assign({}, raw) : null;
     return { role: 'Independent Contractor', email: r?.ic_email ?? null, phone: null, id: r?.id ?? null };
   }
@@ -617,6 +616,9 @@ export function serializeForm(row: any): any {
     superseded_at: row.superseded_at ?? null,
     returned_keys: row.returned_keys ?? 0,
     sent_to: sentTo,
+    // What became of the latest email for this form: sent / delivered /
+    // delivery_delayed / bounced / complained / failed. null = never emailed.
+    delivery: latestForForm(row.id),
     last_sent_at: row.last_sent_at,
     send_count: row.send_count ?? 0,
     send_error: row.send_error ?? null,

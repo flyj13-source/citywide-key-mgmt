@@ -15,6 +15,7 @@
 // never disagree about what somebody holds.
 
 import db from './db';
+import { findIcVendor } from './icVendor';
 import { KEY_TYPES, type KeyTypeKey } from './custody';
 
 /** The four holders on a client row, and the column prefix each one owns. */
@@ -86,10 +87,7 @@ export function rolesForHolder(
   if (holderType === 'ic') {
     let isContractor = norm(account.ic_name) === name;
     if (!isContractor) {
-      const vRaw = db.prepare(
-        "SELECT bc_vendor_number FROM accounts WHERE (record_type='ic' OR record_type IS NULL) "
-        + 'AND LOWER(TRIM(ic_company_name)) = LOWER(TRIM(?)) LIMIT 1'
-      ).get(holderName) as any;
+      const vRaw = findIcVendor(holderName, 'bc_vendor_number');
       const vendor = vRaw ? String(Object.assign({}, vRaw).bc_vendor_number ?? '').trim() : '';
       if (vendor && vendor === String(account.bc_vendor_number ?? '').trim()) isContractor = true;
     }

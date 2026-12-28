@@ -16,6 +16,7 @@ import { generateCustodyReceipt } from '../lib/custodyPdf';
 import { createKeyForm, serializeForm, getKeyForm, EmptyHoldingsError, type FormEventType } from '../lib/keyForm';
 import { SIGNATURE_TTL_MS } from '../lib/signatureLink';
 import { backwardsAudit } from '../lib/backwardsAudit';
+import { recordSend, resendIdOf, latestForSlot } from '../lib/emailTracking';
 import { linkFormToCustody, propagateSignature, refreshFormPdfs } from '../lib/signatureSync';
 import { rolesForHolder, hasRoleAtClient, holderKeysAtClient, hasGrid, ROLE_SHORT } from '../lib/roleScope';
 import { generateKeyFormPdf } from '../lib/keyFormPdf';
@@ -123,6 +124,13 @@ export function serializeAssignment(raw: any) {
     has_checkin_pdf: !!a.checkin_pdf_path,
     checkin_signoff_pending: a.status === 'returned' && !a.checkin_signed_at,
     checkin_signoff_expires_at: a.checkin_signoff_expires_at ?? null,
+    // Was each signature ever emailed to the holder? null = never — the row
+    // shows "Not sent" and offers "Send signing email".
+    signoff_emailed_at: a.signoff_emailed_at ?? null,
+    checkin_signoff_emailed_at: a.checkin_signoff_emailed_at ?? null,
+    // The latest message for each signature and what became of it.
+    signoff_delivery: latestForSlot(a.id, 'checkout'),
+    checkin_signoff_delivery: latestForSlot(a.id, 'checkin'),
     // Person-to-person transfer linkage.
     transfer_id: a.transfer_id ?? null,
     transfer_role: (a.transfer_role as 'from' | 'to') ?? null,
@@ -525,9 +533,22 @@ export async function generateEventForm(
   }
 }
 
-function logMail(req: AuthRequest, result: MailResult, kind: 'checkout' | 'checkin' | 'established', accountName: string, accountId: number | null, holder: string) {
+function logMail(
+  req: AuthRequest, result: MailResult, kind: 'checkout' | 'checkin' | 'established',
+  accountName: string, accountId: number | null, holder: string,
+  // Which custody signature this email asked for. Recorded so its delivery
+  // can be tracked and so the record knows it was emailed.
+  ref?: { assignmentId: number | null; slot: 'checkout' | 'checkin'; holderEmail: string | null },
+) {
+  const providerId = ref
+    ? recordSend(result, { kind: `custody_${kind}`, assignmentId: ref.assignmentId, slot: ref.slot, holderEmail: ref.holderEmail })
+    : (resendIdOf(result.messageId) ?? result.messageId ?? null);
   logAudit(req, result.ok ? 'custody_email_sent' : 'custody_email_failed', accountName, accountId, {
     kind, holder, recipients: result.recipients, error: result.error, skipped: result.skipped || undefined,
+    // Resend's message ID — the handle that links this entry to its delivery
+    // status (delivered / bounced / complained) and to Resend's dashboard.
+    message_id: result.ok ? providerId : undefined,
+    assignment_id: ref?.assignmentId ?? undefined,
   });
 }
 
@@ -662,7 +683,7 @@ router.post('/checkout', requireAuth, async (req: AuthRequest, res: Response) =>
         checkedOutAt: checked_out_at, dueAt: due_at, recordedBy: actor, onBehalf, signoffLink,
         noEmailReason: no_email_reason,
       });
-  if (!signInPerson) logMail(req, mail, 'checkout', account_name, account_id, holder);
+  if (!signInPerson) logMail(req, mail, 'checkout', account_name, account_id, holder, { assignmentId: id, slot: 'checkout', holderEmail: holder_email || null });
 
   // Email existed but SMTP gave up after its retries → this record is NOT
   // waiting for a signature, it is stuck. Say so in red, not amber.
@@ -841,7 +862,7 @@ async function reconcileCheckin(req: AuthRequest, res: Response) {
     firstRecord: true,
     signoffLink: recordSignoffLink,
   });
-  logMail(req, mail, 'checkin', account.ic_company_name, account_id, holder);
+  logMail(req, mail, 'checkin', account.ic_company_name, account_id, holder, { assignmentId: newId, slot: 'checkin', holderEmail: holder_email || null });
 
   const row = db.prepare('SELECT * FROM key_assignments WHERE id = ?').get(newId);
   return res.status(201).json({
@@ -990,7 +1011,7 @@ async function multiRecordCheckin(req: AuthRequest, res: Response, records: Open
       keys: returnedLines, returnedAt: returned_at, condition, recordedBy: actor, onBehalf,
       signoffLink,
     });
-  if (!signInPerson) logMail(req, mail, 'checkin', accountName, accountId, holder);
+  if (!signInPerson) logMail(req, mail, 'checkin', accountName, accountId, holder, { assignmentId: signRecordId, slot: 'checkin', holderEmail: first.assignee_email ?? null });
 
   const keyForm = await generateEventForm(req, {
     // Every row this one return closed — signing any link closes them all.
@@ -1166,7 +1187,7 @@ router.post('/checkin', requireAuth, async (req: AuthRequest, res: Response) => 
         keys: returning, returnedAt: returned_at, condition, recordedBy: actor, onBehalf,
         signoffLink,
       });
-  if (!signInPerson) logMail(req, mail, 'checkin', assignment.account_name, assignment.account_id, holder);
+  if (!signInPerson) logMail(req, mail, 'checkin', assignment.account_name, assignment.account_id, holder, { assignmentId: returnedId, slot: 'checkin', holderEmail: assignment.assignee_email ?? null });
 
   const keyForm = await generateEventForm(req, {
     signs: [{ assignmentId: returnedId, slot: 'checkin' }],
@@ -1264,7 +1285,7 @@ router.post('/:id/resend-signoff', requireAuth, async (req: AuthRequest, res: Re
     a.account_name, a.account_id, {
       assignment_id: a.id, holder: a.assignee, kind, email_ok: mail.ok, error: mail.error,
     });
-  logMail(req, mail, kind, a.account_name, a.account_id, a.assignee);
+  logMail(req, mail, kind, a.account_name, a.account_id, a.assignee, { assignmentId: a.id, slot: kind === 'checkout' ? 'checkout' : 'checkin', holderEmail: a.assignee_email ?? null });
 
   res.json({
     success: true, kind, signoff_link: signoffLink,
@@ -1752,7 +1773,7 @@ router.post('/transfer', requireAuth, async (req: AuthRequest, res: Response) =>
     recordedBy: actor, onBehalf: actor.trim().toLowerCase() !== from_holder.trim().toLowerCase(),
     signoffLink: fromLink, transferTo: to_holder,
   });
-  if (movesKeys) logMail(req, fromMail, 'checkin', account_name, account_id, from_holder);
+  if (movesKeys) logMail(req, fromMail, 'checkin', account_name, account_id, from_holder, { assignmentId: primaryFromId || null, slot: 'checkin', holderEmail: from_holder_email ?? null });
 
   // The person RECEIVING the keys is the one standing there, so "sign here
   // now" suppresses their email exactly as it does on a check-out — chasing a
@@ -1769,7 +1790,7 @@ router.post('/transfer', requireAuth, async (req: AuthRequest, res: Response) =>
     recordedBy: actor, onBehalf: actor.trim().toLowerCase() !== to_holder.trim().toLowerCase(),
     signoffLink: toLink, transferFrom: from_holder,
   });
-  if (movesKeys && !signInPerson) logMail(req, toMail, 'checkout', account_name, account_id, to_holder);
+  if (movesKeys && !signInPerson) logMail(req, toMail, 'checkout', account_name, account_id, to_holder, { assignmentId: toId || null, slot: 'checkout', holderEmail: to_holder_email ?? null });
 
   // ── Paired Key Forms ──────────────────────────────────────────────────────
   // Both parties get a form stating what they hold AFTER the transfer, each

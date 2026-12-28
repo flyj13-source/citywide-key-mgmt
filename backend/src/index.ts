@@ -29,6 +29,7 @@ import signoffRouter from './routes/signoff';
 import keyFormsRouter from './routes/keyForms';
 import settingsRouter from './routes/settings';
 import diagRouter from './routes/diag';
+import resendWebhookRouter from './routes/resendWebhook';
 import dataQualityRouter from './routes/dataQuality';
 
 // Catch crashes before the health check has a chance to respond
@@ -49,6 +50,9 @@ const allowedOrigins = [
   ...(process.env.FRONTEND_URL ? [process.env.FRONTEND_URL] : []),
 ];
 app.use(cors({ origin: allowedOrigins, credentials: true }));
+// Resend's delivery webhook needs the EXACT bytes it signed, so it gets a raw
+// body parser and is mounted before express.json() would parse it.
+app.use('/api/webhooks/resend', express.raw({ type: '*/*', limit: '1mb' }), resendWebhookRouter);
 app.use(express.json({ limit: '25mb' }));
 app.use(morgan('dev'));
 

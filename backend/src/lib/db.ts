@@ -447,6 +447,35 @@ db.exec(`
 `);
 db.exec('CREATE INDEX IF NOT EXISTS idx_custody_sign_links_assignment ON custody_sign_links(assignment_id, slot)');
 
+// ── email_messages: every accepted send, and what became of it ──────────────
+// provider_id is Resend's message ID (or the SMTP Message-ID). The webhook
+// updates last_event to delivered / bounced / complained. See emailTracking.ts.
+db.exec(`
+  CREATE TABLE IF NOT EXISTS email_messages (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    provider_id TEXT UNIQUE,
+    provider TEXT,
+    kind TEXT,
+    assignment_id INTEGER,
+    slot TEXT,
+    form_id INTEGER,
+    recipients TEXT,
+    sent_at TEXT,
+    last_event TEXT,
+    last_event_at TEXT,
+    event_detail TEXT
+  )
+`);
+db.exec('CREATE INDEX IF NOT EXISTS idx_email_messages_form ON email_messages(form_id)');
+db.exec('CREATE INDEX IF NOT EXISTS idx_email_messages_slot ON email_messages(assignment_id, slot)');
+// Was this custody signature ever emailed to the holder? NULL = never.
+{
+  const kaCols = (db.prepare('PRAGMA table_info(key_assignments)').all() as any[]).map((c) => Object.assign({}, c).name as string);
+  for (const col of ['signoff_emailed_at', 'checkin_signoff_emailed_at']) {
+    if (!kaCols.includes(col)) db.exec(`ALTER TABLE key_assignments ADD COLUMN ${col} TEXT`);
+  }
+}
+
 /**
  * Backfill form_clients for forms that have no rows yet. A line carries an
  * account_id on every form written since line items had one; older lines are

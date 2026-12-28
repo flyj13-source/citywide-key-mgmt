@@ -7,6 +7,7 @@ import {
   type Assignment, type HolderOption, type HolderWithCustody, type KeyLine,
   type KeyTypeKey, type TransferResult,
 } from '../lib/api';
+import { useSignMode, IN_PERSON_WARNING } from '../lib/useSignMode';
 
 // ── Person-to-person key transfer ────────────────────────────────────────────
 // Keys that move straight from one person to another never pass through the
@@ -77,7 +78,7 @@ export default function TransferModal({
   const movesKeys = mode === 'keys' || mode === 'both';
   const movesAccounts = mode === 'accounts' || mode === 'both';
 
-  const [signMode, setSignMode] = useState<'in_person' | 'email'>('in_person');
+  const [signMode, setSignMode] = useSignMode(!!toEmail.trim());
   const [dueAt, setDueAt] = useState('');
   const [notes, setNotes] = useState('');
   const [showMore, setShowMore] = useState(false);
@@ -519,6 +520,11 @@ export default function TransferModal({
               </label>
             ))}
           </div>
+        )}
+        {signMode === 'in_person' && movesKeys && !!toEmail.trim() && (
+          <p className="text-xs font-medium text-[#7a5a00] bg-[#fff8e6] border border-[#e8cf8a] rounded px-3 py-2">
+            {IN_PERSON_WARNING}
+          </p>
         )}
         <div className="flex items-center gap-2">
           <button onClick={submit} disabled={!canSubmit} className="px-4 py-2 bg-[#C0272D] text-white text-sm font-medium rounded hover:bg-[#a82227] disabled:opacity-50 disabled:cursor-not-allowed transition-colors">

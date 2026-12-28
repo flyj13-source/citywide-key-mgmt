@@ -1,3 +1,4 @@
+import DeliveryBadge from './DeliveryBadge';
 import { downloadReceipt, resendSignoff, type Assignment, type SignoffKind } from '../lib/api';
 import { useState } from 'react';
 
@@ -195,12 +196,29 @@ function SignaturePill({ a, kind, onResent, onSignInPerson }: {
   }
 
   // ── Amber: genuinely pending ──────────────────────────────────────────────
+  // Never emailed (signed-in-person mode with the pad closed, or recorded
+  // before emails were tracked): the holder has not been asked at all.
+  const emailedAt = kind === 'checkin' ? a.checkin_signoff_emailed_at : a.signoff_emailed_at;
+  const delivery = kind === 'checkin' ? a.checkin_signoff_delivery : a.signoff_delivery;
+  const neverEmailed = !emailedAt && !!a.holder_email;
   return (
     <span className="inline-flex items-center gap-2">
       <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold whitespace-nowrap bg-[#fff8e6] text-[#7a5a00] border border-[#e8cf8a]">
         Awaiting signature
       </span>
-      {resend('Resend')}
+      {neverEmailed ? (
+        <>
+          <span className="text-[11px] font-semibold text-[#C0272D] whitespace-nowrap" title="The holder has not been emailed a signing link for this">
+            Not sent
+          </span>
+          {resend('Send signing email')}
+        </>
+      ) : (
+        <>
+          <DeliveryBadge status={delivery} />
+          {resend('Resend')}
+        </>
+      )}
       {signNow}
     </span>
   );

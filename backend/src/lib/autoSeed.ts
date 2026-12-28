@@ -6,6 +6,7 @@ import { seedTestFixtures } from './testFixtures';
 import { applyMailboxUpdates, CARA_NEW_EMAIL } from './mailboxUpdates';
 import { applyManagerChanges202609 } from './managerChanges202609';
 import { backfillSignatures } from './signatureSync';
+import { backfillEmailedMarkers } from './emailTracking';
 import { migrateAccountCodesToAccessCodes } from './accessCodeMigration';
 
 // Runs at every server startup. Idempotent — only writes when rows are missing.
@@ -43,6 +44,12 @@ function seedFixtures(): void {
  */
 function repairSignatures(): void {
   try {
+    // Which custody signatures were already emailed, from the Audit Log — so
+    // older records do not all read "Not sent".
+    try {
+      const m = backfillEmailedMarkers();
+      if (m) console.log(`✓ [seed] Emailed markers backfilled: ${m}`);
+    } catch (e) { console.error('[seed] Emailed-marker backfill failed:', (e as Error).message); }
     const r = backfillSignatures();
     console.log(`✓ [seed] Signature backfill: ${r.fixed.length} record(s) set to Signed, ${r.links_added} form↔custody link(s) added`);
   } catch (e) {

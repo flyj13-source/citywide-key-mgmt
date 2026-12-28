@@ -4,6 +4,7 @@ import AccountPicker from './AccountPicker';
 import HolderList, { sameHolder } from './HolderList';
 import SignaturePad, { type SignaturePadHandle } from './SignaturePad';
 import { getManager } from '../lib/auth';
+import { useSignMode, IN_PERSON_WARNING } from '../lib/useSignMode';
 import {
   getKeyAvailability, getHolders, getRecentHolders, checkout, checkin, getAssignments, saveHolderEmail,
   getCheckoutContext, getCheckinContext, getReturnContext, getMyRosterRecord, signInPerson, resendSignoff,
@@ -573,7 +574,7 @@ function IssueKeysModal({
   const [showMore, setShowMore] = useState(false);
   // Sign-now is the default. The person is standing at the handover; emailing
   // a link asks them to come back to it later from somewhere else.
-  const [signMode, setSignMode] = useState<'in_person' | 'email'>('in_person');
+  const [signMode, setSignMode] = useSignMode(!!email.trim());
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [proceedUnsigned, setProceedUnsigned] = useState(false);
@@ -886,6 +887,11 @@ function IssueKeysModal({
             ))}
           </div>
         )}
+        {signMode === 'in_person' && !missingEmail && (
+          <p className="text-xs font-medium text-[#7a5a00] bg-[#fff8e6] border border-[#e8cf8a] rounded px-3 py-2">
+            {IN_PERSON_WARNING}
+          </p>
+        )}
       <div className="flex items-center gap-2">
         <button onClick={submit} disabled={!canSubmit} className="px-4 py-2 bg-[#C0272D] text-white text-sm font-medium rounded hover:bg-[#a82227] disabled:opacity-50 disabled:cursor-not-allowed transition-colors">
           {saving ? 'Checking in…' : `Check In${totalKeys ? ` ${totalKeys} Key${totalKeys === 1 ? '' : 's'}` : ''}`}
@@ -967,7 +973,7 @@ export function CheckInModal({
   const [condition, setCondition] = useState('good');
   const [notes, setNotes] = useState('');
   const [returnedAt, setReturnedAt] = useState(new Date().toISOString().slice(0, 10));
-  const [signMode, setSignMode] = useState<'in_person' | 'email'>('in_person');
+  const [signMode, setSignMode] = useSignMode(!!email.trim());
   const [showMore, setShowMore] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -1354,6 +1360,11 @@ export function CheckInModal({
             No email on file — sign here to capture a signature anyway.
           </p>
         ) : null}
+        {signMode === 'in_person' && !!email.trim() && (
+          <p className="text-xs font-medium text-[#7a5a00] bg-[#fff8e6] border border-[#e8cf8a] rounded px-3 py-2">
+            {IN_PERSON_WARNING}
+          </p>
+        )}
         <div className="flex items-center gap-2">
           <button onClick={submit} disabled={!canSubmit} className="px-4 py-2 bg-[#C0272D] text-white text-sm font-medium rounded hover:bg-[#a82227] disabled:opacity-50 disabled:cursor-not-allowed transition-colors">
             {saving

@@ -25,6 +25,7 @@ import { generateKeyFormPdf } from '../lib/keyFormPdf';
 import { readKeyLines, bcNumberForAssignment } from '../lib/custody';
 import { sendKeyForm, caraAddress, notifyAddresses } from '../lib/custodyMail';
 import { propagateSignature, refreshFormPdfs } from '../lib/signatureSync';
+import { recordSend } from '../lib/emailTracking';
 import { runSweepSafely, linkStateCounts, reviveLinkForManualSend } from '../lib/signatureLink';
 
 /** Same base the custody sign-off links use. */
@@ -383,9 +384,13 @@ export async function deliverKeyForm(
   });
 
   markSent(id, mail.recipients, mail.ok, mail.error);
+  // Track it: Resend's ID, so the webhook can record delivered / bounced /
+  // complained against this form.
+  const providerId = recordSend(mail, { kind: 'key_form', formId: id });
 
   logAudit(req, mail.ok ? 'key_form_sent' : 'key_form_send_failed', null, null, {
     form_id: id, form_no: row.form_no, holder: row.holder_name,
+    message_id: providerId ?? undefined,
     recipients: mail.recipients, custom_recipient: custom || undefined,
     sent_by: req.manager?.name ?? 'System', at: new Date().toISOString(),
     error: mail.error, attempts: mail.attempts,

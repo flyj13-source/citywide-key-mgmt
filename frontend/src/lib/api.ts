@@ -299,6 +299,11 @@ export interface Assignment {
   has_checkin_pdf: boolean;
   checkin_signoff_pending: boolean;
   checkin_signoff_expires_at: string | null;
+  /** When each signature was first emailed to the holder; null = never. */
+  signoff_emailed_at?: string | null;
+  checkin_signoff_emailed_at?: string | null;
+  signoff_delivery?: import('../components/DeliveryBadge').DeliveryStatus | null;
+  checkin_signoff_delivery?: import('../components/DeliveryBadge').DeliveryStatus | null;
   // Person-to-person transfer linkage.
   transfer_id: string | null;
   transfer_role: 'from' | 'to' | null;
@@ -777,6 +782,8 @@ export interface KeyFormDoc {
   ack_variant: 'received' | 'held' | 'returned' | 'transferred';
   /** Past the 12-month retention window and not tied to open custody. */
   archived: boolean;
+  /** The latest email for this form and what became of it; null = never emailed. */
+  delivery: import('../components/DeliveryBadge').DeliveryStatus | null;
   /** How many keys the receipt covers; 0 on a holdings statement. */
   returned_keys: number;
   holder_name: string;
