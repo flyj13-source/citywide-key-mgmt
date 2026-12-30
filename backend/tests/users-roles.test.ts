@@ -216,3 +216,33 @@ describe('JENNIFER JUDGE — one-time Admin invite', () => {
     expect(sent).toHaveLength(1);
   });
 });
+
+describe('COPY INVITE LINK', () => {
+  it('returns the SAME one-time link the email carried, logs every copy, and stops once used', async () => {
+    const res = await as(admin)(request(app).post('/api/users')).send({ name: 'Q Quarantined', email: 'q@cw.test', role: 'manager' });
+    const emailed = /https:\/\/keys\.example\.test\/set-password\/[0-9a-f]{64}/.exec(String(sent[0].html))![0];
+    const id = res.body.user.id;
+
+    const c1 = await as(admin)(request(app).post(`/api/users/${id}/invite-link`));
+    expect(c1.status).toBe(200);
+    expect(c1.body.link).toBe(emailed);                      // not a new link — the emailed one still works
+    await as(owner)(request(app).post(`/api/users/${id}/invite-link`));
+    const logs = (db.prepare("SELECT manager FROM audit_log WHERE action = 'user_invite_link_copied' ORDER BY id").all() as any[]).map(obj);
+    expect(logs.map((l) => l.manager)).toEqual(['Ada Admin', 'Cara Angeloni']);
+
+    expect((await as(manager)(request(app).post(`/api/users/${id}/invite-link`))).status).toBe(403);
+    expect(JSON.stringify((await as(admin)(request(app).get('/api/users'))).body)).not.toMatch(/invite_token/);
+
+    const token = emailed.split('/').pop()!;
+    expect((await request(app).post(`/api/auth/invite/${token}`).send({ password: 'q-long-password' })).status).toBe(200);
+    expect((await as(admin)(request(app).post(`/api/users/${id}/invite-link`))).status).toBe(409);
+  });
+
+  it('a disabled invitee\'s link cannot be copied or used', async () => {
+    const res = await as(admin)(request(app).post('/api/users')).send({ name: 'D Gone', email: 'dgone@cw.test', role: 'manager' });
+    const token = /set-password\/([0-9a-f]{64})/.exec(String(sent[0].html))![1];
+    await as(admin)(request(app).post(`/api/users/${res.body.user.id}/disable`));
+    expect((await as(admin)(request(app).post(`/api/users/${res.body.user.id}/invite-link`))).status).toBe(409);
+    expect((await request(app).get(`/api/auth/invite/${token}`)).status).toBe(404);
+  });
+});

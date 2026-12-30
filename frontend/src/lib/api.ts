@@ -1628,6 +1628,9 @@ export const inviteAppUser = (data: { name: string; email: string; role: UserRol
   req<{ user: AppUser; invite_email: InviteMail }>('/users', { method: 'POST', body: JSON.stringify(data) });
 export const resendAppUserInvite = (id: number) =>
   req<{ user: AppUser; invite_email: InviteMail }>(`/users/${id}/resend-invite`, { method: 'POST', body: '{}' });
+/** The current one-time invite link (audit-logged on the server). */
+export const copyAppUserInviteLink = (id: number) =>
+  req<{ link: string; expires_at: string }>(`/users/${id}/invite-link`, { method: 'POST', body: '{}' });
 export const setAppUserRole = (id: number, role: UserRole) =>
   req<{ user: AppUser }>(`/users/${id}/role`, { method: 'PATCH', body: JSON.stringify({ role }) });
 export const setAppUserDisabled = (id: number, disabled: boolean) =>

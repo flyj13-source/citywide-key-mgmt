@@ -15,6 +15,7 @@ import db from './db';
 import { brandedShell, emailButton, sendBranded, type MailResult } from './custodyMail';
 import { recordSend, latestForUser, type DeliveryStatus } from './emailTracking';
 import { ROLES, isOwner, type Role } from './permissions';
+import { encrypt, decrypt } from './crypto';
 
 export const INVITE_TTL_MS = 72 * 60 * 60 * 1000;
 /** No bcrypt hash starts with "!", so no password can ever match this. */
@@ -75,9 +76,10 @@ function guardOwner(actor: Actor, target: any, nextRole?: Role) {
 async function sendInvite(actor: Actor, user: any): Promise<MailResult> {
   const token = crypto.randomBytes(32).toString('hex');
   const expires = new Date(Date.now() + INVITE_TTL_MS).toISOString();
-  db.prepare('UPDATE managers SET invite_token_hash = ?, invite_expires_at = ? WHERE id = ?')
-    .run(hashToken(token), expires, user.id);
-  const link = `${frontendBase()}/set-password/${token}`;
+  const enc = encrypt(token);
+  db.prepare('UPDATE managers SET invite_token_hash = ?, invite_token_enc = ?, invite_token_iv = ?, invite_expires_at = ? WHERE id = ?')
+    .run(hashToken(token), enc.encrypted, enc.iv, expires, user.id);
+  const link = inviteLink(token);
   const roleLabel = user.role === 'admin' ? 'an Admin' : user.role === 'owner' ? 'an Owner' : 'a Manager';
   // A deploy-time invite has no person behind the click: say City Wide Boston.
   const inviter = actor.id > 0 ? actor.name : 'City Wide Boston';
@@ -97,6 +99,30 @@ async function sendInvite(actor: Actor, user: any): Promise<MailResult> {
   const mail = await sendBranded('Your City Wide Key Management invite', html, text, [user.email]);
   recordSend(mail, { kind: 'user_invite', userId: user.id });
   return mail;
+}
+
+const inviteLink = (token: string) => `${frontendBase()}/set-password/${token}`;
+
+/**
+ * The CURRENT one-time invite link, for handing over directly (quarantined
+ * email). The same link the email carries — copying it does not create a new
+ * one or invalidate the emailed one. Audit-logged every time. Refused once the
+ * invite is used, expired, or the account is disabled.
+ */
+export function copyInviteLink(actor: Actor, id: number): { link: string; expires_at: string } {
+  const user = userById(id);
+  if (!user) throw new UserError(404, 'User not found.');
+  guardOwner(actor, user);
+  if ((user.status ?? 'active') !== 'invited') throw new UserError(409, `${user.name} is not waiting on an invite.`);
+  if (!user.invite_token_enc || !user.invite_token_iv) {
+    throw new UserError(409, 'This invite was sent before links could be copied. Resend the invite, then copy the new link.');
+  }
+  if (!user.invite_expires_at || new Date(user.invite_expires_at).getTime() < Date.now()) {
+    throw new UserError(410, 'This invite has expired. Resend it to create a new link.');
+  }
+  const token = decrypt(user.invite_token_enc, user.invite_token_iv);
+  audit(actor, 'user_invite_link_copied', user, { expires_at: user.invite_expires_at });
+  return { link: inviteLink(token), expires_at: user.invite_expires_at };
 }
 
 const escapeHtml = (v: any) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
@@ -158,7 +184,7 @@ export function setDisabled(actor: Actor, id: number, disabled: boolean) {
     // History stays: nothing is deleted, the account simply cannot sign in,
     // and any session it already had is refused on its next request.
     db.prepare(`UPDATE managers SET status = 'disabled', disabled_at = ?, disabled_by = ?,
-      invite_token_hash = NULL, invite_expires_at = NULL WHERE id = ?`)
+      invite_token_hash = NULL, invite_token_enc = NULL, invite_token_iv = NULL, invite_expires_at = NULL WHERE id = ?`)
       .run(new Date().toISOString(), actor.name, id);
     audit(actor, 'user_disabled', user, { previous_status: user.status ?? 'active' });
   } else {

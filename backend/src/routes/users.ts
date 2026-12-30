@@ -2,7 +2,7 @@
 import { Router, Response } from 'express';
 import { requireAuth, AuthRequest } from '../middleware/auth';
 import { isAdmin, DENIED_ADMIN } from '../lib/permissions';
-import { listUsers, inviteUser, resendInvite, changeRole, setDisabled, UserError } from '../lib/users';
+import { listUsers, inviteUser, resendInvite, changeRole, setDisabled, copyInviteLink, UserError } from '../lib/users';
 
 const router = Router();
 
@@ -31,6 +31,11 @@ router.post('/:id(\\d+)/resend-invite', async (req: AuthRequest, res: Response) 
     const r = await resendInvite(actorOf(req), Number(req.params.id));
     res.json({ user: r.user, invite_email: mailOut(r.mail) });
   } catch (e) { fail(res, e); }
+});
+
+// POST, not GET: it reveals a credential, and a GET can be prefetched or cached.
+router.post('/:id(\\d+)/invite-link', (req: AuthRequest, res: Response) => {
+  try { res.json(copyInviteLink(actorOf(req), Number(req.params.id))); } catch (e) { fail(res, e); }
 });
 
 router.patch('/:id(\\d+)/role', (req: AuthRequest, res: Response) => {

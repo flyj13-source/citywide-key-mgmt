@@ -715,6 +715,11 @@ for (const [col, def] of [
   ['disabled_at', 'TEXT'],
   ['disabled_by', 'TEXT'],
   ['last_login_at', 'TEXT'],
+  // The same invite token, encrypted (AES-256-GCM, ENCRYPTION_KEY) — so an
+  // Owner or Admin can copy the one-time link to hand over directly when the
+  // email is quarantined. The hash above is what the link is checked against.
+  ['invite_token_enc', 'TEXT'],
+  ['invite_token_iv', 'TEXT'],
 ] as [string, string][]) {
   if (!managerCols.includes(col)) db.exec(`ALTER TABLE managers ADD COLUMN ${col} ${def}`);
 }

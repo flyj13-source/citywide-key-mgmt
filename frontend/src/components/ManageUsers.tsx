@@ -7,7 +7,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { getManager } from '../lib/auth';
 import {
-  getUsers, inviteAppUser, resendAppUserInvite, setAppUserRole, setAppUserDisabled,
+  getUsers, inviteAppUser, resendAppUserInvite, setAppUserRole, setAppUserDisabled, copyAppUserInviteLink,
   type AppUser, type UserRole,
 } from '../lib/api';
 import DeliveryBadge from './DeliveryBadge';
@@ -34,6 +34,8 @@ export default function ManageUsers() {
   const [notice, setNotice] = useState('');
   // A saved account whose invite did not send is a warning, not a success.
   const [warn, setWarn] = useState('');
+  // The link shown after "Copy invite link", for whoever it belongs to.
+  const [shownLink, setShownLink] = useState<{ id: number; link: string; expires_at: string } | null>(null);
   const [busy, setBusy] = useState<number | 'invite' | null>(null);
   const [form, setForm] = useState<{ name: string; email: string; role: UserRole }>({ name: '', email: '', role: 'manager' });
 
@@ -155,10 +157,23 @@ export default function ManageUsers() {
                     {canTouch(u) && (
                       <span className="inline-flex gap-2">
                         {u.status === 'invited' && (
-                          <button className="text-xs text-[#C0272D] hover:underline" disabled={busy === u.id}
-                            onClick={() => act(u.id, async () => mailNote((await resendAppUserInvite(u.id)).invite_email, u.email))}>
-                            Resend invite
-                          </button>
+                          <>
+                            <button className="text-xs text-[#C0272D] hover:underline" disabled={busy === u.id}
+                              onClick={() => act(u.id, async () => { setShownLink(null); return mailNote((await resendAppUserInvite(u.id)).invite_email, u.email); })}>
+                              Resend invite
+                            </button>
+                            <button className="text-xs text-[#1a1a1a] hover:underline" disabled={busy === u.id}
+                              title="For handing over directly when the email is quarantined. Every copy is recorded in the Audit Log."
+                              onClick={() => act(u.id, async () => {
+                                const r = await copyAppUserInviteLink(u.id);
+                                setShownLink({ id: u.id, ...r });
+                                let copied = false;
+                                try { await navigator.clipboard.writeText(r.link); copied = true; } catch { /* shown below to copy by hand */ }
+                                return `${copied ? 'Copied' : 'Showing'} ${u.name}'s one-time invite link — recorded in the Audit Log.`;
+                              })}>
+                              Copy invite link
+                            </button>
+                          </>
                         )}
                         {u.status === 'disabled' ? (
                           <button className="text-xs text-[#1a1a1a] hover:underline" disabled={busy === u.id}
@@ -178,7 +193,25 @@ export default function ManageUsers() {
                     )}
                   </td>
                 </tr>
-              ))}
+              )).flatMap((row, i) => {
+                const u = users[i];
+                if (!shownLink || shownLink.id !== u.id || u.status !== 'invited') return [row];
+                return [row, (
+                  <tr key={`${u.id}-link`} className="bg-[#fff8e6]">
+                    <td colSpan={5} className="px-3 py-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-xs font-semibold text-[#7a5a00]">One-time invite link for {u.name}</span>
+                        <input readOnly className="input !w-auto flex-1 min-w-[280px] text-xs font-mono" value={shownLink.link}
+                          onFocus={(e) => e.currentTarget.select()} />
+                        <button className="text-xs text-cw-muted hover:underline" onClick={() => setShownLink(null)}>Hide</button>
+                      </div>
+                      <p className="text-[11px] text-[#7a5a00] mt-1">
+                        Hand this only to {u.name} — whoever opens it first sets the password. It works once and expires {fmt(shownLink.expires_at)}.
+                      </p>
+                    </td>
+                  </tr>
+                )];
+              })}
             </tbody>
           </table>
         </div>

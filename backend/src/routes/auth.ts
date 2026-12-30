@@ -102,7 +102,8 @@ router.post('/invite/:token', async (req: Request, res: Response) => {
   // Consumed in the same statement that activates the account: the link
   // cannot be used twice, even by two tabs at once.
   const r = db.prepare(`
-    UPDATE managers SET password_hash = ?, status = 'active', invite_token_hash = NULL, invite_expires_at = NULL
+    UPDATE managers SET password_hash = ?, status = 'active', invite_token_hash = NULL,
+           invite_token_enc = NULL, invite_token_iv = NULL, invite_expires_at = NULL
      WHERE id = ? AND status = 'invited' AND invite_token_hash = ?
   `).run(hash, m.id, hashToken(req.params.token));
   if (Number(r.changes) !== 1) return res.status(409).json({ error: 'This invite link has already been used.' });
