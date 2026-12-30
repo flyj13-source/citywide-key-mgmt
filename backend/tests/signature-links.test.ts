@@ -165,8 +165,9 @@ describe('§3 AUTO-RENEW ON EXPIRY — SILENT, CAPPED AT 2', () => {
     });
     expect(sent).toHaveLength(0);
 
-    // The old link is dead; the new one opens.
-    expect((await request(app).get(`/api/key-forms/token/${before.token}`)).status).toBe(404);
+    // Both open: the holder's emailed (original) link keeps working after a
+    // renewal — it resolves to the same form — and so does the new one.
+    expect((await request(app).get(`/api/key-forms/token/${before.token}`)).status).toBe(200);
     expect((await request(app).get(`/api/key-forms/token/${after.token}`)).status).toBe(200);
   });
 

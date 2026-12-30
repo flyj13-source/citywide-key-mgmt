@@ -104,7 +104,7 @@ export function brandedShell(title: string, subtitle: string, body: string, hasL
     : `<div style="color:#ffffff;font-weight:700;font-size:16px;letter-spacing:.5px">CITY WIDE BUILDING SERVICES</div>`;
 
   return `<!doctype html>
-<html><body style="margin:0;padding:0;background:${CW_BG};font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif">
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office"><body style="margin:0;padding:0;background:${CW_BG};font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif">
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${CW_BG};padding:24px 12px">
     <tr><td align="center">
       <table role="presentation" width="600" cellpadding="0" cellspacing="0" style="max-width:600px;width:100%;background:#ffffff;border:1px solid ${CW_BORDER};border-radius:6px;overflow:hidden">
@@ -256,6 +256,35 @@ function keyTable(keys: KeyLine[], header: string): string {
  * The red "sign here" call-to-action. Wording differs by direction so the
  * signer is never asked to acknowledge RECEIVING keys they are handing back.
  */
+/**
+ * A button that survives Outlook. Desktop Outlook renders mail with Word,
+ * which ignores padding, background and border-radius on an <a> — the old
+ * "button" arrived as plain red text, easy to miss. This is the standard
+ * bulletproof pattern: a VML rounded rectangle for Outlook (inside an mso
+ * conditional), and a table cell with a bgcolor for everything else, so the
+ * whole block is the click target in every client. The bare link printed
+ * underneath stays as the fallback.
+ */
+export function emailButton(link: string, label: string): string {
+  const href = esc(link);
+  const text = esc(label);
+  return `<!--[if mso]>
+<v:roundrect xmlns:v="urn:schemas-microsoft-com:vml" xmlns:w="urn:schemas-microsoft-com:office:word" href="${href}" style="height:46px;v-text-anchor:middle;width:240px;" arcsize="9%" stroke="f" fillcolor="${CW_RED}">
+<w:anchorlock/>
+<center style="color:#ffffff;font-family:Arial,Helvetica,sans-serif;font-size:15px;font-weight:bold;">${text}</center>
+</v:roundrect>
+<![endif]-->
+<!--[if !mso]><!-->
+<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:separate;mso-hide:all">
+  <tr>
+    <td align="center" bgcolor="${CW_RED}" style="background:${CW_RED};border-radius:4px">
+      <a href="${href}" target="_blank" style="display:inline-block;padding:13px 26px;font-family:Arial,Helvetica,sans-serif;font-size:15px;font-weight:bold;line-height:20px;color:#ffffff;text-decoration:none;border-radius:4px">${text}</a>
+    </td>
+  </tr>
+</table>
+<!--<![endif]-->`;
+}
+
 function signoffBlock(link: string, action: 'checkout' | 'checkin' | 'established'): string {
   // An opening balance confirms keys the holder ALREADY has. Asking them to
   // acknowledge "receiving" would date the custody to today and misstate it.
@@ -269,7 +298,7 @@ function signoffBlock(link: string, action: 'checkout' | 'checkin' | 'establishe
          <p style="margin:0 0 14px;font-size:13px;color:${CW_MUTED}">
            ${esc(line)} No login is needed — the link expires in 5 days.
          </p>
-         <a href="${esc(link)}" style="display:inline-block;padding:12px 22px;background:${CW_RED};color:#ffffff;text-decoration:none;border-radius:4px;font-weight:600;font-size:14px">Sign for these keys</a>
+         ${emailButton(link, 'Sign for these keys')}
          <p style="margin:14px 0 0;font-size:11px;color:${CW_MUTED};word-break:break-all">${esc(link)}</p>
        </div>`;
 }

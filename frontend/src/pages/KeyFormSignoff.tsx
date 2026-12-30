@@ -74,6 +74,19 @@ export default function KeyFormSignoff() {
   );
   if (!data) return shell(<div className="text-center text-sm text-cw-muted py-10">Loading…</div>);
 
+  // Opened after it was signed — through this link, the matching receipt
+  // link, or an older copy of the email. Not an error: say when, and by whom.
+  if (data.already_signed) return shell(
+    <div className="bg-white border border-cw-border rounded-lg p-6 text-center space-y-2">
+      <div className="text-3xl">✓</div>
+      <h1 className="text-lg font-bold">{data.doc_title ?? 'Key Form'} {data.form_no} is already signed</h1>
+      <p className="text-sm text-cw-muted">
+        Signed {fmt(data.signed_at)}{data.signature_typed_name ? ` by ${data.signature_typed_name}` : ''}.
+        There is nothing more to do.
+      </p>
+    </div>
+  );
+
   if (done) return shell(
     <div className="bg-white border border-cw-border rounded-lg p-6 text-center space-y-2">
       <div className="text-3xl">✓</div>

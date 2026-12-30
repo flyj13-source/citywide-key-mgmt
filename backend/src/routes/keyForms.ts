@@ -732,12 +732,40 @@ router.post('/bulk-correct', requireAuth, (req: AuthRequest, res: Response) => {
 });
 
 // ── PUBLIC: GET /api/key-forms/token/:token — the signature page ─────────────
+/**
+ * Why a link cannot be signed right now, or null when it can. A signed form is
+ * not an error: the page says "already signed". Every other refusal says WHY,
+ * instead of one "Invalid or expired link" for four different situations.
+ */
+function linkRefusal(row: any): { status: number; error: string; code: string } | null {
+  if (row.status === 'voided') {
+    return { status: 410, code: 'FORM_VOIDED', error: 'This form was withdrawn by City Wide Boston, so there is nothing to sign. Please contact City Wide Boston if you were expecting one.' };
+  }
+  if (row.status === 'superseded' || row.superseded_by) {
+    return { status: 410, code: 'FORM_SUPERSEDED', error: 'This form was replaced by a newer one. Please use the most recent email from City Wide Boston.' };
+  }
+  const exp = row.token_expires_at ? new Date(String(row.token_expires_at).replace(' ', 'T')) : null;
+  if (row.link_exhausted_at || !exp || exp < new Date()) {
+    return { status: 410, code: 'LINK_EXPIRED', error: 'This link has expired. Please contact City Wide Boston for a new one.' };
+  }
+  return null;
+}
+
+// READ-ONLY by design: opening the link — by the holder, or by a mail
+// scanner (Microsoft Safe Links, Gmail) fetching it first — never uses it up.
+// Only the POST below, with a drawn signature, changes anything.
 router.get('/token/:token', (req: Request, res: Response) => {
   const row = getKeyFormByToken(req.params.token);
-  if (!row) return res.status(404).json({ error: 'Invalid or expired link' });
-  if (!row.token_expires_at || new Date(String(row.token_expires_at).replace(' ', 'T')) < new Date()) {
-    return res.status(410).json({ error: 'This link has expired. Please contact City Wide Boston for a new one.' });
+  if (!row) return res.status(404).json({ error: 'This link is not recognised. Please contact City Wide Boston for a new one.' });
+  if (row.signed_at) {
+    return res.json({
+      already_signed: true, form_no: row.form_no, holder: row.holder_name,
+      signed_at: row.signed_at, signature_typed_name: row.signature_typed_name ?? null,
+      doc_title: docTitleFor(row),
+    });
   }
+  const refusal = linkRefusal(row);
+  if (refusal) return res.status(refusal.status).json({ error: refusal.error, code: refusal.code });
   const scope = parseScope(row);
   res.json({
     form_no: row.form_no,
@@ -772,11 +800,10 @@ router.get('/token/:token', (req: Request, res: Response) => {
 // ── PUBLIC: POST /api/key-forms/token/:token/sign ────────────────────────────
 router.post('/token/:token/sign', async (req: Request, res: Response) => {
   const row = getKeyFormByToken(req.params.token);
-  if (!row) return res.status(404).json({ error: 'Invalid or expired link' });
-  if (!row.token_expires_at || new Date(String(row.token_expires_at).replace(' ', 'T')) < new Date()) {
-    return res.status(410).json({ error: 'This link has expired. Please contact City Wide Boston for a new one.' });
-  }
-  if (row.signed_at) return res.status(409).json({ error: 'This form has already been signed' });
+  if (!row) return res.status(404).json({ error: 'This link is not recognised. Please contact City Wide Boston for a new one.' });
+  if (row.signed_at) return res.status(409).json({ error: 'This form has already been signed', code: 'ALREADY_SIGNED' });
+  const refusal = linkRefusal(row);
+  if (refusal) return res.status(refusal.status).json({ error: refusal.error, code: refusal.code });
 
   const signature_data = typeof req.body?.signature_data === 'string' ? req.body.signature_data : '';
   if (!signature_data.startsWith('data:image/png;base64,')) {

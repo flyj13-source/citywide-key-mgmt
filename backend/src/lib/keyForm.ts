@@ -554,9 +554,20 @@ export function getKeyForm(id: number): any | null {
   return raw ? Object.assign({}, raw) : null;
 }
 
+/**
+ * The form a link points at — by its current token, or by one it has since
+ * retired (renewed, revived or cleared on signing). A retired token resolves to
+ * the same form, marked `via_retired_token`, so an emailed link keeps working
+ * for as long as the form itself is open, and says "already signed" after.
+ */
 export function getKeyFormByToken(token: string): any | null {
+  if (!token) return null;
   const raw = db.prepare('SELECT * FROM key_form_docs WHERE token = ?').get(token) as any;
-  return raw ? Object.assign({}, raw) : null;
+  if (raw) return Object.assign({}, raw);
+  const hist = db.prepare('SELECT form_id FROM key_form_token_history WHERE token = ?').get(token) as any;
+  if (!hist) return null;
+  const form = db.prepare('SELECT * FROM key_form_docs WHERE id = ?').get(Object.assign({}, hist).form_id) as any;
+  return form ? { ...Object.assign({}, form), via_retired_token: true } : null;
 }
 
 export function parseScope(row: any): FormScope {

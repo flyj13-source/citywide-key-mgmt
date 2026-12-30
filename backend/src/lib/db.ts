@@ -467,6 +467,29 @@ db.exec(`
   )
 `);
 db.exec('CREATE INDEX IF NOT EXISTS idx_email_messages_form ON email_messages(form_id)');
+
+// ── key_form_token_history: every link a form has ever had ──────────────────
+// A form's token changes when its link is auto-renewed, revived by a manual
+// send, or cleared on signing. The holder still has the OLD link in their
+// inbox, and it used to answer "Invalid or expired link" — even when the form
+// was waiting for them, or already signed. A trigger records each retired
+// token, on every path, so the link page can resolve it to its form.
+db.exec(`
+  CREATE TABLE IF NOT EXISTS key_form_token_history (
+    token TEXT PRIMARY KEY,
+    form_id INTEGER NOT NULL,
+    retired_at TEXT NOT NULL
+  )
+`);
+db.exec(`
+  CREATE TRIGGER IF NOT EXISTS trg_key_form_token_retired
+  AFTER UPDATE OF token ON key_form_docs
+  WHEN OLD.token IS NOT NULL AND (NEW.token IS NULL OR NEW.token <> OLD.token)
+  BEGIN
+    INSERT OR IGNORE INTO key_form_token_history (token, form_id, retired_at)
+    VALUES (OLD.token, OLD.id, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'));
+  END
+`);
 db.exec('CREATE INDEX IF NOT EXISTS idx_email_messages_slot ON email_messages(assignment_id, slot)');
 // Was this custody signature ever emailed to the holder? NULL = never.
 {
