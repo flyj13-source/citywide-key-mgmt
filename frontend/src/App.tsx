@@ -17,6 +17,7 @@ import Settings from './pages/Settings';
 import ContractorPortal from './pages/ContractorPortal';
 import KeySignoff from './pages/KeySignoff';
 import KeyFormSignoff from './pages/KeyFormSignoff';
+import SetPassword from './pages/SetPassword';
 import ICChange from './pages/ICChange';
 import CustomerLookup from './pages/CustomerLookup';
 import Forms from './pages/Forms';
@@ -37,6 +38,8 @@ export default function App() {
         <Route path="/key-signoff/:token" element={<KeySignoff />} />
         {/* Public, login-free Key Form acknowledgement (5-day token). */}
         <Route path="/key-form/:token" element={<KeyFormSignoff />} />
+        {/* Public: set a password from an invite email (one-time, 72 hours). */}
+        <Route path="/set-password/:token" element={<SetPassword />} />
         <Route path="/dashboard" element={<RequireAuth><Dashboard /></RequireAuth>} />
         <Route path="/registry" element={<RequireAuth><Registry /></RequireAuth>} />
         {/* Declared BEFORE /registry/:accountId so the literal path wins over

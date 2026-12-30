@@ -1,4 +1,5 @@
 import { Router, Response } from 'express';
+import { DENIED_DELETE } from '../lib/permissions';
 import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
@@ -2070,7 +2071,7 @@ router.get('/signature-gaps', requireAuth, (_req: AuthRequest, res: Response) =>
 // that will never arrive is ACKNOWLEDGED; both leave the row in place with who
 // did it, when, and why.
 
-const CORRECTION_DENIED = 'Delete access required — contact Cara Angeloni';
+const CORRECTION_DENIED = DENIED_DELETE;
 function requireDelete(req: AuthRequest, res: Response): boolean {
   if (!req.manager?.can_delete) { res.status(403).json({ error: CORRECTION_DENIED }); return false; }
   return true;

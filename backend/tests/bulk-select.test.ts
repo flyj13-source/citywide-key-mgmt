@@ -209,10 +209,13 @@ describe('POST /accounts/bulk-archive', () => {
   });
 
   it('is gated on can_delete', async () => {
-    // A manager without delete rights must be refused outright.
-    db.prepare("UPDATE managers SET can_delete = 0 WHERE email = 'cara@citywideboston.com'").run();
+    // A MANAGER without delete rights must be refused outright. (The Owner
+    // and Admins always have them, so the test uses a plain manager.)
+    db.prepare("DELETE FROM managers WHERE email = 'nodel@cw.test'").run();
+    db.prepare("INSERT INTO managers (name, email, password_hash, role, can_delete) VALUES ('No Delete', 'nodel@cw.test', ?, 'manager', 0)")
+      .run(require('bcryptjs').hashSync('pass12345', 10));
     const login = await request(app).post('/api/auth/login')
-      .send({ email: 'cara@citywideboston.com', password: 'demo1234' });
+      .send({ email: 'nodel@cw.test', password: 'pass12345' });
     const id = addAccount({ ic_company_name: 'PROTECTED', record_type: 'customer' });
     const res = await request(app).post('/api/accounts/bulk-archive')
       .set('Authorization', `Bearer ${login.body.token}`).send({ ids: [id] });

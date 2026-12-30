@@ -3,7 +3,7 @@ import Layout from '../components/Layout';
 import Badge from '../components/Badge';
 import TestPill from '../components/TestPill';
 import { getAudit, downloadExcel, undoReassignment } from '../lib/api';
-import { getManager } from '../lib/auth';
+import { getManager , isAdminRole } from '../lib/auth';
 import { toCityWideWording } from '../lib/custodyWording';
 
 const ACTION_LABELS: Record<string, { label: string; variant: 'red' | 'green' | 'gray' | 'yellow' | 'blue' }> = {
@@ -81,7 +81,7 @@ function UndoReassignment({
 }
 
 export default function AuditLog() {
-  const canUndo = !!getManager()?.can_delete || getManager()?.role === 'admin';
+  const canUndo = (!!getManager()?.can_delete || isAdminRole()) || isAdminRole();
   const [logs, setLogs] = useState<any[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);

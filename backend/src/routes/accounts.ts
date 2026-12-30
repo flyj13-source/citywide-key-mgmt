@@ -1,4 +1,5 @@
 import { Router, Response } from 'express';
+import { isAdmin, DENIED_DELETE } from '../lib/permissions';
 import { requireAuth, AuthRequest } from '../middleware/auth';
 import db from '../lib/db';
 import { logAudit } from '../lib/audit';
@@ -560,7 +561,7 @@ router.put('/:id', requireAuth, updateAccountHandler);
 router.patch('/:id', requireAuth, updateAccountHandler);
 
 // Archive / restore / purge all require the can_delete permission.
-const DELETE_DENIED = 'Delete access required — contact Cara Angeloni';
+const DELETE_DENIED = DENIED_DELETE;
 function requireDelete(req: AuthRequest, res: Response): boolean {
   if (!req.manager?.can_delete) { res.status(403).json({ error: DELETE_DENIED }); return false; }
   return true;
@@ -631,7 +632,7 @@ router.delete('/:id', requireAuth, (req: AuthRequest, res: Response) => {
     });
   }
 
-  if (req.manager?.role !== 'admin') {
+  if (!isAdmin(req.manager)) {
     return res.status(403).json({ error: 'Only an admin can permanently delete accounts' });
   }
   const { confirm } = req.body as { confirm?: string };

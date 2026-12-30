@@ -10,6 +10,7 @@ import { autoSeedIfEmpty } from './lib/autoSeed';
 import * as signatureLinks from './lib/signatureLink';
 import { clearNoKeyHandovers } from './lib/reassign';
 import { regenExpired202612 } from './lib/regenExpired202612';
+import { inviteJennifer202612 } from './lib/inviteJennifer202612';
 import authRouter from './routes/auth';
 import importRouter from './routes/import';
 import accountsRouter from './routes/accounts';
@@ -30,6 +31,7 @@ import signoffRouter from './routes/signoff';
 import keyFormsRouter from './routes/keyForms';
 import settingsRouter from './routes/settings';
 import diagRouter from './routes/diag';
+import usersRouter from './routes/users';
 import resendWebhookRouter from './routes/resendWebhook';
 import dataQualityRouter from './routes/dataQuality';
 
@@ -115,6 +117,7 @@ app.use('/api/signoff', signoffRouter);
 app.use('/api/key-forms', keyFormsRouter);
 // Deployed-state diagnostics (JWT + admin only)
 app.use('/api/_diag', diagRouter);
+app.use('/api/users', usersRouter);
 app.use('/api/data-quality', dataQualityRouter);
 
 // ── Tier 3 boot self-check ──────────────────────────────────────────────────
@@ -183,6 +186,16 @@ if (require.main === module) {
       })
       .catch((e) => console.error('[regen] failed:', e?.message ?? e))
       .finally(() => signatureLinks.startSignatureLinkScheduler());
+
+    // One-time: create Jennifer Judge's Admin account and email her invite.
+    inviteJennifer202612()
+      .then((r) => {
+        if (!r) return;
+        console.log(r.created
+          ? `✓ [users] Jennifer Judge invited (Admin) · ${r.invite_email.ok ? `sent, message ${r.invite_email.message_id}` : `NOT sent: ${r.invite_email.error}`}`
+          : `• [users] Jennifer Judge not invited: ${r.reason}`);
+      })
+      .catch((e) => console.error('[users] invite failed:', e?.message ?? e));
 
     // Handover flags left on clients where the reassigned role holds no keys
     // (reassignments made before the zero-keys rule). Idempotent: a clean

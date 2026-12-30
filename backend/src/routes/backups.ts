@@ -1,4 +1,5 @@
 import { Router, Response, NextFunction } from 'express';
+import { isAdmin } from '../lib/permissions';
 import crypto from 'crypto';
 import { requireAuth, AuthRequest } from '../middleware/auth';
 import db from '../lib/db';
@@ -31,7 +32,7 @@ function authorizeRun(req: AuthRequest, res: Response, next: NextFunction) {
   if (expected && token && timingSafeEq(token, expected)) return next();
   // Fall back to admin JWT so Cara can also trigger a manual backup from the UI.
   return requireAuth(req, res, () => {
-    if (req.manager?.role !== 'admin') return res.status(403).json({ error: 'Admin or trigger token required' });
+    if (!isAdmin(req.manager)) return res.status(403).json({ error: 'Admin or trigger token required' });
     next();
   });
 }

@@ -491,6 +491,11 @@ db.exec(`
   END
 `);
 db.exec('CREATE INDEX IF NOT EXISTS idx_email_messages_slot ON email_messages(assignment_id, slot)');
+{
+  const emCols = (db.prepare('PRAGMA table_info(email_messages)').all() as any[]).map((c) => Object.assign({}, c).name as string);
+  // For invites: which user account the message was for.
+  if (!emCols.includes('user_id')) db.exec('ALTER TABLE email_messages ADD COLUMN user_id INTEGER');
+}
 // Was this custody signature ever emailed to the holder? NULL = never.
 {
   const kaCols = (db.prepare('PRAGMA table_info(key_assignments)').all() as any[]).map((c) => Object.assign({}, c).name as string);
@@ -696,6 +701,31 @@ if (!managerCols.includes('is_test'))
 // can_delete — archive/restore/purge permission (Cara + the test account by default)
 if (!managerCols.includes('can_delete'))
   db.exec('ALTER TABLE managers ADD COLUMN can_delete INTEGER DEFAULT 0');
+
+// ── Individual user accounts ─────────────────────────────────────────────────
+// status: 'active' (can log in), 'invited' (has not set a password yet) or
+// 'disabled' (cannot log in; their history stays). The invite token is stored
+// only as a SHA-256 hash; the link itself exists only in the invite email.
+for (const [col, def] of [
+  ['status', "TEXT DEFAULT 'active'"],
+  ['invite_token_hash', 'TEXT'],
+  ['invite_expires_at', 'TEXT'],
+  ['invited_by', 'TEXT'],
+  ['invited_at', 'TEXT'],
+  ['disabled_at', 'TEXT'],
+  ['disabled_by', 'TEXT'],
+  ['last_login_at', 'TEXT'],
+] as [string, string][]) {
+  if (!managerCols.includes(col)) db.exec(`ALTER TABLE managers ADD COLUMN ${col} ${def}`);
+}
+// Cara is the Owner. Her login (email + password) is untouched.
+db.prepare("UPDATE managers SET role = 'owner' WHERE LOWER(email) = 'cara@citywideboston.com' AND role <> 'owner'").run();
+
+// Who did it, by ID as well as by name — a name can change, an ID cannot.
+{
+  const auditCols = (db.prepare('PRAGMA table_info(audit_log)').all() as any[]).map((c) => Object.assign({}, c).name as string);
+  if (!auditCols.includes('manager_id')) db.exec('ALTER TABLE audit_log ADD COLUMN manager_id INTEGER');
+}
 
 // ── Desktop-only local tables (offline sync + queued AI) ────────────────────
 // Created only in the Electron build so the Render schema stays untouched.

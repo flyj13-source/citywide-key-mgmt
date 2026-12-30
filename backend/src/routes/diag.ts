@@ -1,4 +1,5 @@
 import { Router, Response } from 'express';
+import { isAdmin } from '../lib/permissions';
 import { requireAuth, AuthRequest } from '../middleware/auth';
 import db, { DATABASE_FILE } from '../lib/db';
 import { buildInfo } from '../lib/buildInfo';
@@ -13,6 +14,7 @@ import { mailboxUpdateState } from '../lib/mailboxUpdates';
 import { managerChanges202609State } from '../lib/managerChanges202609';
 import { signatureBackfillState } from '../lib/signatureSync';
 import { regenExpired202612State } from '../lib/regenExpired202612';
+import { inviteJennifer202612State } from '../lib/inviteJennifer202612';
 
 const router = Router();
 
@@ -65,7 +67,7 @@ const columnsOf = (table: string): string[] => {
 };
 
 router.get('/', requireAuth, (req: AuthRequest, res: Response) => {
-  if (req.manager?.role !== 'admin') {
+  if (!isAdmin(req.manager)) {
     return res.status(403).json({ error: 'Admin only' });
   }
 
@@ -217,6 +219,9 @@ router.get('/', requireAuth, (req: AuthRequest, res: Response) => {
     signature_backfill: signatureBackfillState(),
     // One-time regenerate & resend of KF-00073/75/76/77/78: old → new numbers.
     regen_expired_2026_12: regenExpired202612State(),
+    // Jennifer Judge's Admin invite: whether it was created and sent, and
+    // Resend's message ID; delivery status is on the Manage Users screen.
+    invite_jennifer_2026_12: inviteJennifer202612State(),
 
     holder_grid: {
       expected: gridCells.length,
@@ -307,7 +312,7 @@ router.get('/', requireAuth, (req: AuthRequest, res: Response) => {
 // repaired WITHOUT waiting for a redeploy — which matters when the roster is
 // what a feature depends on. Admin only; reports exactly what it created.
 router.post('/backfill-staff', requireAuth, (req: AuthRequest, res: Response) => {
-  if (req.manager?.role !== 'admin') {
+  if (!isAdmin(req.manager)) {
     return res.status(403).json({ error: 'Admin only' });
   }
   const before = scalar('SELECT COUNT(*) AS c FROM staff_managers');

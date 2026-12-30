@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import Layout from '../components/Layout';
+import ManageUsers from '../components/ManageUsers';
 import {
   changePassword, getBackupStatus, runBackupNow, getCustodyNotification, setCustodyNotification,
   getCustodyDefaults, setCustodyDefaults, getEmailConfig, sendTestEmail,
@@ -7,7 +8,7 @@ import {
   type BackupStatus, type CustodyNotificationSetting, type CustodyDefaults,
   type EmailConfig, type TestEmailResult,
 } from '../lib/api';
-import { getManager } from '../lib/auth';
+import { getManager , isAdminRole } from '../lib/auth';
 
 function fmtBytes(n: number | null): string {
   if (!n) return '—';
@@ -29,7 +30,7 @@ export default function Settings() {
   const [pwLoading, setPwLoading] = useState(false);
   const [pwToast, setPwToast] = useState(false);
 
-  const isAdmin = getManager()?.role === 'admin';
+  const isAdmin = isAdminRole();
 
   // ── Key custody notification recipient ─────────────────────────────────────
   // Stored in the database, not in a constant or an env var, so it survives the
@@ -437,6 +438,9 @@ export default function Settings() {
             )}
           </div>
         </div>
+
+        {/* Individual accounts — Owner and Admin only. */}
+        {isAdmin && <ManageUsers />}
 
         {/* Key Form retention — a policy statement, not a setting: forms are
             never deleted, only moved out of the default view. */}

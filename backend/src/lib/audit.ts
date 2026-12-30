@@ -43,12 +43,15 @@ export function logAudit(
   const isTest = req.manager?.is_test || touchesTestFixture(account_id, account_name);
   const meta = isTest ? { ...metadata, test_action: true } : metadata;
   db.prepare(
-    'INSERT INTO audit_log (action, account_name, account_id, manager, metadata) VALUES (?, ?, ?, ?, ?)'
+    'INSERT INTO audit_log (action, account_name, account_id, manager, manager_id, metadata) VALUES (?, ?, ?, ?, ?, ?)'
   ).run(
     action,
     account_name,
     account_id === null || account_id === undefined ? null : Number(account_id),
+    // The person actually signed in — loaded fresh from their own account on
+    // every request — by name and, so it survives a rename, by ID.
     req.manager?.name ?? 'System',
+    req.manager?.id ?? null,
     JSON.stringify(meta)
   );
 }

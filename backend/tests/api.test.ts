@@ -900,7 +900,7 @@ describe('CAN_DELETE PERMISSIONS', () => {
     const created = await auth(request(app).post('/api/accounts')).send({ record_type: 'customer', ic_company_name: 'PERM TEST' });
     const arch = await request(app).post(`/api/accounts/${created.body.id}/archive`).set('Authorization', `Bearer ${noDel}`);
     expect(arch.status).toBe(403);
-    expect(arch.body.error).toMatch(/Delete access required — contact Cara Angeloni/);
+    expect(arch.body.error).toMatch(/Delete access required/);
     const del = await request(app).delete(`/api/accounts/${created.body.id}`).set('Authorization', `Bearer ${noDel}`).send({ confirm: 'DELETE' });
     expect(del.status).toBe(403);
   });

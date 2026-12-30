@@ -1608,3 +1608,35 @@ export const confirmHandover = (clientIds: number[]) =>
   req<{ success: true; confirmed: number }>('/managers/handover/confirm', {
     method: 'POST', body: JSON.stringify({ clientIds }),
   });
+
+
+// ── Manage Users (Owner and Admin) ───────────────────────────────────────────
+// No password ever appears here: an invited user sets their own through a
+// one-time emailed link.
+export type UserRole = 'owner' | 'admin' | 'manager';
+export interface AppUser {
+  id: number; name: string; email: string; role: UserRole;
+  status: 'active' | 'invited' | 'disabled';
+  can_delete: boolean; invited_by: string | null; invited_at: string | null;
+  invite_expires_at: string | null; last_login_at: string | null;
+  disabled_at: string | null; disabled_by: string | null; is_test: boolean;
+  invite_delivery: import('../components/DeliveryBadge').DeliveryStatus | null;
+}
+type InviteMail = { ok: boolean; recipients: string[]; error: string | null; message_id: string | null };
+export const getUsers = () => req<{ users: AppUser[] }>('/users');
+export const inviteAppUser = (data: { name: string; email: string; role: UserRole }) =>
+  req<{ user: AppUser; invite_email: InviteMail }>('/users', { method: 'POST', body: JSON.stringify(data) });
+export const resendAppUserInvite = (id: number) =>
+  req<{ user: AppUser; invite_email: InviteMail }>(`/users/${id}/resend-invite`, { method: 'POST', body: '{}' });
+export const setAppUserRole = (id: number, role: UserRole) =>
+  req<{ user: AppUser }>(`/users/${id}/role`, { method: 'PATCH', body: JSON.stringify({ role }) });
+export const setAppUserDisabled = (id: number, disabled: boolean) =>
+  req<{ user: AppUser }>(`/users/${id}/${disabled ? 'disable' : 'enable'}`, { method: 'POST', body: '{}' });
+
+/** Public — the set-password page reached from an invite email. */
+export const getInvite = (token: string) =>
+  fetch(`${API_ORIGIN}/api/auth/invite/${token}`).then(async (r) => ({ status: r.status, body: await r.json() }));
+export const acceptInvite = (token: string, password: string) =>
+  fetch(`${API_ORIGIN}/api/auth/invite/${token}`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password }),
+  }).then(async (r) => ({ status: r.status, body: await r.json() }));

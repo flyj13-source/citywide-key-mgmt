@@ -38,7 +38,7 @@ const TYPE_LABEL = new Map(CODE_TYPES.map((t) => [t.key as string, t.label as st
 const clean = (v: any): string => (v == null ? '' : String(v).trim());
 
 const PERMISSION_DENIED =
-  'Managing access codes requires delete access — contact Cara Angeloni';
+  'Managing access codes requires delete access — ask an Owner or Admin.';
 
 /** Add / edit / move / archive all change who can open a door. Same gate. */
 function requireManage(req: AuthRequest, res: Response): boolean {

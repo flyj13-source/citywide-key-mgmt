@@ -32,3 +32,8 @@ export function clearAuth() {
 export function isAuthenticated(): boolean {
   return !!getToken();
 }
+
+/** Owner or Admin — the full administrative permission set. */
+export function isAdminRole(m: Manager | null = getManager()): boolean {
+  return m?.role === 'owner' || m?.role === 'admin';
+}

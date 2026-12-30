@@ -1,4 +1,5 @@
 import { Router, Response } from 'express';
+import { isAdmin } from '../lib/permissions';
 import { requireAuth, AuthRequest } from '../middleware/auth';
 import db from '../lib/db';
 import { logAudit } from '../lib/audit';
@@ -76,7 +77,7 @@ router.get('/ccms', requireAuth, (_req: AuthRequest, res: Response) => {
 // The Manage Users UI arrives later; the endpoint exists now so Cara can grant
 // can_delete=1 to a teammate. Audit-logged.
 router.patch('/:id/permissions', requireAuth, (req: AuthRequest, res: Response) => {
-  if (req.manager?.role !== 'admin') {
+  if (!isAdmin(req.manager)) {
     return res.status(403).json({ error: 'Admin only' });
   }
   const target = db.prepare('SELECT id, name, email FROM managers WHERE id = ?').get(req.params.id) as any;
@@ -102,7 +103,7 @@ router.patch('/:id/permissions', requireAuth, (req: AuthRequest, res: Response) 
 // same class of high-impact bulk mutation as a delete.
 
 function requireBulkPermission(req: AuthRequest, res: Response): boolean {
-  if (!req.manager?.can_delete && req.manager?.role !== 'admin') {
+  if (!req.manager?.can_delete && !isAdmin(req.manager)) {
     res.status(403).json({ error: 'Reassignment requires delete permission' });
     return false;
   }

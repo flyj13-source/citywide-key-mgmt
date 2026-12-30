@@ -6,6 +6,7 @@
 // can reconstruct exactly who was told what and when.
 
 import { Router, Response, Request } from 'express';
+import { isAdmin, DENIED_DELETE } from '../lib/permissions';
 import fs from 'fs';
 import path from 'path';
 import { requireAuth, AuthRequest } from '../middleware/auth';
@@ -726,7 +727,7 @@ export async function regenerateAndResend(req: AuthRequest, id: number): Promise
 }
 
 function canRegenerate(req: AuthRequest): boolean {
-  return req.manager?.role === 'admin' || !!req.manager?.can_delete;
+  return isAdmin(req.manager) || !!req.manager?.can_delete;
 }
 
 // POST /api/key-forms/regenerate-resend { ids: number[] } — single or bulk.
@@ -749,7 +750,7 @@ router.post('/regenerate-resend', requireAuth, async (req: AuthRequest, res: Res
 });
 
 // ── Corrections on key forms ─────────────────────────────────────────────────
-const FORM_CORRECTION_DENIED = 'Delete access required — contact Cara Angeloni';
+const FORM_CORRECTION_DENIED = DENIED_DELETE;
 function requireDelete(req: AuthRequest, res: Response): boolean {
   if (!req.manager?.can_delete) { res.status(403).json({ error: FORM_CORRECTION_DENIED }); return false; }
   return true;

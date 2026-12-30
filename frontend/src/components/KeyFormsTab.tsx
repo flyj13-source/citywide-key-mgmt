@@ -8,7 +8,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Modal from './Modal';
 import CorrectionModal, { type CorrectionAction } from './CorrectionModal';
-import { getManager } from '../lib/auth';
+import { getManager , isAdminRole } from '../lib/auth';
 import {
   getKeyFormDocs, generateKeyFormDocs, sendKeyFormDoc, bulkSendKeyFormDocs, retryFailedKeyForms,
   bulkCorrectKeyForms,
@@ -530,9 +530,9 @@ export default function KeyFormsTab({
   const [failedCount, setFailedCount] = useState(0);
   const [retrying, setRetrying] = useState(false);
   const [retryResult, setRetryResult] = useState<string | null>(null);
-  const canCorrect = !!getManager()?.can_delete;
+  const canCorrect = (!!getManager()?.can_delete || isAdminRole());
   // Cara (admin) and the managers she has granted delete access.
-  const canRegenResend = canCorrect || getManager()?.role === 'admin';
+  const canRegenResend = canCorrect || isAdminRole();
   const [regenBusy, setRegenBusy] = useState(false);
   const isExpired = (f: KeyFormDoc) => f.link_state === 'expired' && !f.signed_at
     && ['draft', 'sent', 'unsigned'].includes(f.status);

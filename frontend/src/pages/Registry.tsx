@@ -5,7 +5,7 @@ import Modal from '../components/Modal';
 import BulkManagerModal from '../components/BulkManagerModal';
 import DataQuality from '../components/DataQuality';
 import ImportModal from '../components/ImportModal';
-import { getManager } from '../lib/auth';
+import { getManager , isAdminRole } from '../lib/auth';
 import YesNo from '../components/YesNo';
 import TestPill from '../components/TestPill';
 import ExportMenu from '../components/ExportMenu';
@@ -1103,8 +1103,8 @@ type ModalState =
 export default function Registry() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
-  const isAdmin = getManager()?.role === 'admin';
-  const canDelete = !!getManager()?.can_delete;
+  const isAdmin = isAdminRole();
+  const canDelete = (!!getManager()?.can_delete || isAdminRole());
   // Longer aliases keep external links readable and stable — /registry
   // ?tab=account-managers is what the retired /managers page redirects to.
   const TAB_ALIASES: Record<string, TabType> = {
@@ -1207,7 +1207,7 @@ export default function Registry() {
   const [correcting, setCorrecting] = useState<
     { action: CorrectionAction; rows: Assignment[] } | null
   >(null);
-  const canCorrect = !!getManager()?.can_delete;
+  const canCorrect = (!!getManager()?.can_delete || isAdminRole());
   // Custody-tab selection, kept separate from the account-row bulk machinery:
   // different rows, different actions, and mixing them would let an account
   // selection leak into a custody correction.

@@ -1,4 +1,5 @@
 import { Router, Response } from 'express';
+import { isAdmin } from '../lib/permissions';
 import { requireAuth, AuthRequest } from '../middleware/auth';
 import { logAudit } from '../lib/audit';
 import {
@@ -256,7 +257,7 @@ router.get('/email', requireAuth, (_req: AuthRequest, res: Response) => {
 // the message ID on acceptance, the complete error text otherwise. Both
 // outcomes are written to the audit log; neither is swallowed.
 router.post('/email/test', requireAuth, async (req: AuthRequest, res: Response) => {
-  if (req.manager?.role !== 'admin') {
+  if (!isAdmin(req.manager)) {
     return res.status(403).json({ error: 'Admin only' });
   }
 
@@ -334,7 +335,7 @@ router.post('/email/test', requireAuth, async (req: AuthRequest, res: Response) 
 // Admin only, and it is the deployed equivalent of `npm run test-data:reset`,
 // which cannot reach the managed host because there is no shell there.
 router.post('/test-data/reset', requireAuth, (req: AuthRequest, res: Response) => {
-  if (req.manager?.role !== 'admin') {
+  if (!isAdmin(req.manager)) {
     return res.status(403).json({ error: 'Admin only' });
   }
   // Typed confirmation, enforced HERE and not only in the UI: this endpoint
@@ -375,7 +376,7 @@ router.post('/test-data/reset', requireAuth, (req: AuthRequest, res: Response) =
 // Seeds or REPAIRS the fixtures without touching their assignments or forms.
 // Idempotent, so pressing it twice does nothing the second time.
 router.post('/test-data/seed', requireAuth, (req: AuthRequest, res: Response) => {
-  if (req.manager?.role !== 'admin') {
+  if (!isAdmin(req.manager)) {
     return res.status(403).json({ error: 'Admin only' });
   }
   const before = realCustomerCount();

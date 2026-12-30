@@ -39,16 +39,18 @@ export function recordSend(result: MailResult, ref: {
   slot?: Slot | null;
   formId?: number | null;
   holderEmail?: string | null;
+  /** An invite: the user account it was for. */
+  userId?: number | null;
 }): string | null {
   if (!result?.ok || !result.recipients?.length) return null;
   const providerId = resendIdOf(result.messageId) ?? (result.messageId ? String(result.messageId) : null);
   const now = new Date().toISOString();
   db.prepare(`
-    INSERT INTO email_messages (provider_id, provider, kind, assignment_id, slot, form_id, recipients, sent_at, last_event, last_event_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'sent', ?)
+    INSERT INTO email_messages (provider_id, provider, kind, assignment_id, slot, form_id, user_id, recipients, sent_at, last_event, last_event_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'sent', ?)
     ON CONFLICT(provider_id) DO NOTHING
   `).run(providerId, result.provider ?? null, ref.kind, ref.assignmentId ?? null, ref.slot ?? null,
-    ref.formId ?? null, JSON.stringify(result.recipients), now, now);
+    ref.formId ?? null, ref.userId ?? null, JSON.stringify(result.recipients), now, now);
 
   // The holder was actually among the recipients → this signature has been emailed.
   const toHolder = !!ref.holderEmail && result.recipients.some((r) => norm(r) === norm(ref.holderEmail));
@@ -99,6 +101,11 @@ const toStatus = (r: any): DeliveryStatus | null => {
 /** The latest message sent for a Key Form. */
 export function latestForForm(formId: number): DeliveryStatus | null {
   return toStatus(db.prepare('SELECT * FROM email_messages WHERE form_id = ? ORDER BY id DESC LIMIT 1').get(formId));
+}
+
+/** The latest invite email for a user account. */
+export function latestForUser(userId: number): DeliveryStatus | null {
+  return toStatus(db.prepare('SELECT * FROM email_messages WHERE user_id = ? ORDER BY id DESC LIMIT 1').get(userId));
 }
 
 /** The latest message sent for one custody signature slot. */

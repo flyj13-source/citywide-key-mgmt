@@ -134,7 +134,7 @@ export function autoSeedIfEmpty(): void {
   if (!existingManager) {
     const hash = bcrypt.hashSync(seedPassword, 10);
     db.prepare('INSERT INTO managers (name, email, password_hash, role) VALUES (?, ?, ?, ?)').run(
-      'Cara Angeloni', 'cara@citywideboston.com', hash, 'admin'
+      'Cara Angeloni', 'cara@citywideboston.com', hash, 'owner'
     );
     console.log(`✓ [seed] Manager created: cara@citywideboston.com`);
   } else {
