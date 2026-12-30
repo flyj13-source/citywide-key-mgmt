@@ -9,6 +9,7 @@ import { buildInfo } from './lib/buildInfo';
 import { autoSeedIfEmpty } from './lib/autoSeed';
 import * as signatureLinks from './lib/signatureLink';
 import { clearNoKeyHandovers } from './lib/reassign';
+import { regenExpired202612 } from './lib/regenExpired202612';
 import authRouter from './routes/auth';
 import importRouter from './routes/import';
 import accountsRouter from './routes/accounts';
@@ -167,7 +168,21 @@ if (require.main === module) {
     // every 15 minutes. Started after the seed so it sees the mounted disk.
     // The Key Forms list also sweeps on read, so a missed tick never leaves a
     // stale pill on screen.
-    signatureLinks.startSignatureLinkScheduler();
+    // One-time: regenerate & resend KF-00073/75/76/77/78 (expired unsigned).
+    // Runs BEFORE the signature-link scheduler starts: its first sweep would
+    // silently renew any of these that still had renewals left, and the job
+    // would then skip them as no longer expired. Never repeats.
+    regenExpired202612()
+      .then((r) => {
+        if (!r) return;
+        for (const x of r.results) {
+          console.log(x.ok
+            ? `✓ [regen] ${x.old_form_no} → ${x.new_form_no} · ${x.sent ? `sent to ${x.recipients.join(', ')}` : `NOT sent: ${x.error}`}`
+            : `• [regen] ${x.old_form_no} skipped: ${x.reason}`);
+        }
+      })
+      .catch((e) => console.error('[regen] failed:', e?.message ?? e))
+      .finally(() => signatureLinks.startSignatureLinkScheduler());
 
     // Handover flags left on clients where the reassigned role holds no keys
     // (reassignments made before the zero-keys rule). Idempotent: a clean

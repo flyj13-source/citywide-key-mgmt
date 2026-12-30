@@ -12,6 +12,7 @@ import { logAudit } from '../lib/audit';
 import { mailboxUpdateState } from '../lib/mailboxUpdates';
 import { managerChanges202609State } from '../lib/managerChanges202609';
 import { signatureBackfillState } from '../lib/signatureSync';
+import { regenExpired202612State } from '../lib/regenExpired202612';
 
 const router = Router();
 
@@ -214,6 +215,8 @@ router.get('/', requireAuth, (req: AuthRequest, res: Response) => {
     manager_changes_2026_09: managerChanges202609State(),
     // Signatures repaired across linked records: count and list.
     signature_backfill: signatureBackfillState(),
+    // One-time regenerate & resend of KF-00073/75/76/77/78: old → new numbers.
+    regen_expired_2026_12: regenExpired202612State(),
 
     holder_grid: {
       expected: gridCells.length,

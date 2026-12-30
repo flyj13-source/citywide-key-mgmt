@@ -823,6 +823,8 @@ export interface KeyFormDoc {
   data_version?: string | null;
   supersedes?: number | null;
   superseded_by?: number | null;
+  /** The replacement's number, e.g. "KF-00081". */
+  superseded_by_form_no?: string | null;
   superseded_at?: string | null;
 }
 
@@ -880,6 +882,17 @@ export const bulkSendKeyFormDocs = (ids: number[], to?: string | null) =>
   );
 
 /** A fresh form at the CURRENT position; the old one is kept, superseded. */
+/**
+ * Regenerate & resend EXPIRED forms: same holder, client and key lines, a
+ * fresh link, sent to the same recipient; each old form is kept, superseded.
+ */
+export const regenerateResendKeyForms = (ids: number[]) =>
+  req<{
+    regenerated: number; sent: number;
+    results: ({ ok: true; old_form_no: string; new_form_no: string; sent: boolean; recipients: string[]; error?: string | null }
+      | { ok: false; old_form_no: string | null; reason: string })[];
+  }>('/key-forms/regenerate-resend', { method: 'POST', body: JSON.stringify({ ids }) });
+
 export const regenerateKeyForm = (id: number) =>
   req<{ form: KeyFormDoc; superseded: KeyFormDoc }>(
     `/key-forms/${id}/regenerate`, { method: 'POST', body: '{}' },

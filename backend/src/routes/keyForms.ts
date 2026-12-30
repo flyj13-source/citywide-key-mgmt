@@ -26,7 +26,7 @@ import { readKeyLines, bcNumberForAssignment } from '../lib/custody';
 import { sendKeyForm, caraAddress, notifyAddresses } from '../lib/custodyMail';
 import { propagateSignature, refreshFormPdfs } from '../lib/signatureSync';
 import { recordSend } from '../lib/emailTracking';
-import { runSweepSafely, linkStateCounts, reviveLinkForManualSend } from '../lib/signatureLink';
+import { runSweepSafely, linkStateCounts, reviveLinkForManualSend, linkStateOf } from '../lib/signatureLink';
 
 /** Same base the custody sign-off links use. */
 const frontendBase = (): string => process.env.FRONTEND_URL || 'http://localhost:5173';
@@ -642,6 +642,109 @@ router.post('/retry-failed', requireAuth, async (req: AuthRequest, res: Response
     stopped_early: abortedAfter !== null,
     results,
     remaining: failedSendCount(),
+  });
+});
+
+// ── Regenerate & resend an EXPIRED form ──────────────────────────────────────
+// For a form whose signature link ran out unsigned: a NEW form with the SAME
+// holder, client and key lines — copied from the old form, not rebuilt, so
+// nothing on it changes but the number and the link — sent to the same
+// recipient with a fresh 5-day link. The old form stays, marked
+// "Superseded by KF-…"; it is never deleted. Its old link now points the
+// holder to the newer email.
+
+export type RegenResult =
+  | { ok: true; old_id: number; old_form_no: string; new_id: number; new_form_no: string;
+      sent: boolean; recipients: string[]; error?: string | null }
+  | { ok: false; old_id: number; old_form_no: string | null; reason: string };
+
+export async function regenerateAndResend(req: AuthRequest, id: number): Promise<RegenResult> {
+  const old = getKeyForm(id);
+  if (!old) return { ok: false, old_id: id, old_form_no: null, reason: 'Form not found' };
+  const no = old.form_no ?? `KF-${id}`;
+  if (old.signed_at) return { ok: false, old_id: id, old_form_no: no, reason: 'Already signed' };
+  if (old.status === 'voided') return { ok: false, old_id: id, old_form_no: no, reason: 'Voided' };
+  if (old.status === 'superseded' || old.superseded_by) {
+    return { ok: false, old_id: id, old_form_no: no, reason: `Already superseded by form #${old.superseded_by}` };
+  }
+  if (linkStateOf(old) !== 'expired') {
+    return { ok: false, old_id: id, old_form_no: no, reason: 'Its signature link has not expired' };
+  }
+  const lines = parseScope(old).lines;
+  if (!lines.length) return { ok: false, old_id: id, old_form_no: no, reason: 'The form has no key lines to copy' };
+
+  const actor = req.manager?.name ?? 'System';
+  let fresh: any;
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    fresh = createKeyForm({
+      eventType: old.event_type as FormEventType,
+      holderName: old.holder_name,
+      holderType: (old.holder_type as 'employee' | 'ic') ?? 'employee',
+      holderEmail: old.holder_email ?? null,
+      holderId: old.holder_id ?? null,
+      lines,                                   // the same lines, exactly
+      docKind: docKindOf(old),
+      coverage: formCoverageOf(old),
+      eventNote: `Regenerated from ${no} — the original signature link expired unsigned`,
+      generatedBy: actor,
+      sourceKind: old.source_kind ?? null,
+      sourceRef: old.source_ref ?? null,
+      counterpartyName: old.counterparty_name ?? null,
+      supersedes: id,
+    });
+    // The new form stands for the same custody signature(s), so signing it
+    // closes them exactly as the old one would have.
+    db.prepare(`
+      INSERT OR IGNORE INTO custody_sign_links (form_id, assignment_id, slot)
+      SELECT ?, assignment_id, slot FROM custody_sign_links WHERE form_id = ?
+    `).run(fresh.id, id);
+    db.prepare(`
+      UPDATE key_form_docs
+         SET status_before_void = COALESCE(status_before_void, status),
+             status = 'superseded', superseded_by = ?, superseded_at = ?
+       WHERE id = ?
+    `).run(fresh.id, new Date().toISOString(), id);
+    db.exec('COMMIT');
+  } catch (e) {
+    try { db.exec('ROLLBACK'); } catch { /* */ }
+    return { ok: false, old_id: id, old_form_no: no, reason: (e as Error).message };
+  }
+  await refreshPdf(fresh.id);
+  const mail = await deliverKeyForm(req, fresh.id, null);
+  const after = getKeyForm(fresh.id);
+  logAudit(req, 'key_form_regenerated_resent', null, null, {
+    superseded_form_id: id, superseded_form_no: no,
+    new_form_id: fresh.id, new_form_no: after.form_no,
+    holder: old.holder_name, total_keys: after.total_keys,
+    sent: mail.ok, recipients: mail.recipients, error: mail.error ?? undefined,
+  });
+  return {
+    ok: true, old_id: id, old_form_no: no, new_id: fresh.id, new_form_no: after.form_no,
+    sent: mail.ok, recipients: mail.recipients, error: mail.error ?? null,
+  };
+}
+
+function canRegenerate(req: AuthRequest): boolean {
+  return req.manager?.role === 'admin' || !!req.manager?.can_delete;
+}
+
+// POST /api/key-forms/regenerate-resend { ids: number[] } — single or bulk.
+router.post('/regenerate-resend', requireAuth, async (req: AuthRequest, res: Response) => {
+  if (!canRegenerate(req)) {
+    return res.status(403).json({ error: 'Regenerating forms needs Cara or a manager she has granted access to.' });
+  }
+  const ids: number[] = Array.isArray(req.body?.ids)
+    ? [...new Set((req.body.ids as any[]).map(Number).filter((n) => Number.isInteger(n) && n > 0))]
+    : [];
+  if (!ids.length) return res.status(400).json({ error: 'No forms selected' });
+  if (ids.length > 100) return res.status(400).json({ error: 'Too many forms at once (max 100)' });
+  const results: RegenResult[] = [];
+  for (const id of ids) results.push(await regenerateAndResend(req, id));
+  res.json({
+    regenerated: results.filter((r) => r.ok).length,
+    sent: results.filter((r) => r.ok && r.sent).length,
+    results,
   });
 });
 

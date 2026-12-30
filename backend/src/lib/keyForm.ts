@@ -624,6 +624,11 @@ export function serializeForm(row: any): any {
     data_version: row.data_version ?? null,
     supersedes: row.supersedes ?? null,
     superseded_by: row.superseded_by ?? null,
+    // "Superseded by KF-00081" — the number, not just the id, so the old form
+    // names its replacement.
+    superseded_by_form_no: row.superseded_by
+      ? ((db.prepare('SELECT form_no FROM key_form_docs WHERE id = ?').get(row.superseded_by) as any)?.form_no ?? null)
+      : null,
     superseded_at: row.superseded_at ?? null,
     returned_keys: row.returned_keys ?? 0,
     sent_to: sentTo,

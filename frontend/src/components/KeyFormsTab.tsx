@@ -12,7 +12,7 @@ import { getManager } from '../lib/auth';
 import {
   getKeyFormDocs, generateKeyFormDocs, sendKeyFormDoc, bulkSendKeyFormDocs, retryFailedKeyForms,
   bulkCorrectKeyForms,
-  downloadKeyFormDocPdf, regenerateKeyForm, getHolders, exportKeyFormDocs, getHolderFormClients,
+  downloadKeyFormDocPdf, regenerateKeyForm, regenerateResendKeyForms, getHolders, exportKeyFormDocs, getHolderFormClients,
   type KeyFormDoc, type HolderOption, type LinkState, type LinkStateCounts,
 } from '../lib/api';
 import { useSearchParams } from 'react-router-dom';
@@ -87,10 +87,10 @@ function StatusPill({ status, noEmail, form }: { status: string; noEmail: boolea
   if (status === 'superseded') {
     return (
       <span
-        title="Replaced by a newer form generated from current data. Kept, because it may already have been sent."
+        title="Replaced by a newer form. Kept, because it may already have been sent."
         className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold whitespace-nowrap bg-[#eeeeec] text-[#6b6b68] border border-[#d5d5d1]"
       >
-        Superseded
+        {form?.superseded_by_form_no ? `Superseded by ${form.superseded_by_form_no}` : 'Superseded'}
       </span>
     );
   }
@@ -531,6 +531,31 @@ export default function KeyFormsTab({
   const [retrying, setRetrying] = useState(false);
   const [retryResult, setRetryResult] = useState<string | null>(null);
   const canCorrect = !!getManager()?.can_delete;
+  // Cara (admin) and the managers she has granted delete access.
+  const canRegenResend = canCorrect || getManager()?.role === 'admin';
+  const [regenBusy, setRegenBusy] = useState(false);
+  const isExpired = (f: KeyFormDoc) => f.link_state === 'expired' && !f.signed_at
+    && ['draft', 'sent', 'unsigned'].includes(f.status);
+  const regenResend = async (ids: number[]) => {
+    if (!ids.length) return;
+    if (!window.confirm(`Regenerate and resend ${ids.length} expired form${ids.length === 1 ? '' : 's'}?\n\n`
+      + 'Each gets a new form number and a fresh 5-day link, sent to its original recipient. '
+      + 'The old form is kept, marked superseded.')) return;
+    setRegenBusy(true);
+    try {
+      const r = await regenerateResendKeyForms(ids);
+      const made = r.results.filter((x) => x.ok) as any[];
+      const skipped = r.results.filter((x) => !x.ok) as any[];
+      notify(
+        (made.length ? made.map((x) => `${x.old_form_no} → ${x.new_form_no}${x.sent ? '' : ' (not sent)'}`).join(', ') : 'Nothing regenerated')
+        + (skipped.length ? ` · skipped: ${skipped.map((x) => `${x.old_form_no ?? '?'} (${x.reason})`).join(', ')}` : ''),
+      );
+      setSelected(new Set());
+      load();
+    } catch (e: any) {
+      notify(e?.message || 'Could not regenerate');
+    } finally { setRegenBusy(false); }
+  };
   const [correcting, setCorrecting] = useState<{ action: CorrectionAction; ids: number[] } | null>(null);
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
@@ -697,6 +722,16 @@ export default function KeyFormsTab({
             className="px-3 h-[34px] rounded text-sm font-medium bg-[#1a1a1a] text-white hover:bg-black transition-colors"
           >
             Send Selected ({selected.size})
+          </button>
+        )}
+        {canRegenResend && forms.some((f) => selected.has(f.id) && isExpired(f)) && (
+          <button
+            disabled={regenBusy}
+            onClick={() => regenResend(forms.filter((f) => selected.has(f.id) && isExpired(f)).map((f) => f.id))}
+            className="px-3 h-[34px] rounded text-sm font-medium bg-[#C0272D] text-white hover:bg-[#a82227] disabled:opacity-50 transition-colors"
+            title="Only the selected forms whose link has expired"
+          >
+            {regenBusy ? 'Working…' : `Regenerate & resend (${forms.filter((f) => selected.has(f.id) && isExpired(f)).length})`}
           </button>
         )}
         {selected.size > 0 && canCorrect && (
@@ -889,7 +924,17 @@ export default function KeyFormsTab({
                     {/* A form states a position. When that position has moved
                         on, the fix is a NEW form that says so — never a quiet
                         rewrite of one somebody may already have been sent. */}
-                    {f.status !== 'signed' && f.status !== 'superseded' && f.status !== 'voided' && (
+                    {canRegenResend && isExpired(f) && (
+                      <button
+                        onClick={() => regenResend([f.id])}
+                        disabled={regenBusy}
+                        title="New form, same holder, client and keys, fresh 5-day link, sent to the same recipient. This one is kept, marked superseded."
+                        className="text-xs border border-[#C0272D] text-[#C0272D] rounded px-2 py-1 hover:bg-[#fbeaea] disabled:opacity-50 transition-colors whitespace-nowrap"
+                      >
+                        Regenerate &amp; resend
+                      </button>
+                    )}
+                    {f.status !== 'signed' && f.status !== 'superseded' && f.status !== 'voided' && !isExpired(f) && (
                       <button
                         onClick={() => regenerate(f)}
                         disabled={busyId === f.id}
